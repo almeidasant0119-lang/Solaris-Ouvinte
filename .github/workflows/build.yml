@@ -59,7 +59,7 @@ jobs:
           cat > build.gradle.kts <<'EOF'
           plugins {
               id("com.android.application") version "8.8.2" apply false
-              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.android") version "2.2.10" apply false
           }
           EOF
 
@@ -71,6 +71,8 @@ jobs:
           EOF
 
           cat > app/build.gradle.kts <<'EOF'
+          import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
           plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
@@ -93,10 +95,6 @@ jobs:
                   targetCompatibility = JavaVersion.VERSION_17
               }
 
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-
               buildTypes {
                   release {
                       isMinifyEnabled = false
@@ -107,6 +105,12 @@ jobs:
               }
           }
 
+          kotlin {
+              compilerOptions {
+                  jvmTarget.set(JvmTarget.JVM_17)
+              }
+          }
+
           dependencies {
               implementation("androidx.core:core-ktx:1.15.0")
               implementation("com.alphacephei:vosk-android:0.3.75")
@@ -114,7 +118,7 @@ jobs:
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://android.com">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -389,7 +393,7 @@ jobs:
                   if (model == null || coolingDown) return
                   stopRecognition()
                   try {
-                      val grammar = """["solaris","solar","solares","solari"]"""
+                      val grammar = """["solaris","solar","solares","solari","[unk]"]"""
                       recognizer = Recognizer(model, 16000.0f, grammar)
                       speechService = SpeechService(recognizer, 16000.0f)
                       speechService?.startListening(this)
@@ -434,8 +438,7 @@ jobs:
                   coolingDown = true
                   stopRecognition() // libera o microfone antes de avisar o MacroDroid
                   updateNotification("Solaris detectado. Pausa de 20 segundos.")
-                  val wakeIntent = Intent(ACTION_WAKE).setPackage("com.arlosoft.macrodroid")
-                  sendBroadcast(wakeIntent)
+                  sendBroadcast(Intent(ACTION_WAKE))
                   handler.removeCallbacks(resumeListening)
                   handler.postDelayed(resumeListening, COOLDOWN_MS)
               }
@@ -478,7 +481,8 @@ jobs:
                   }
                   super.onDestroy()
               }
-               EOF
+          }
+          EOF
 
       - name: Baixar e incluir o modelo Vosk em português
         shell: bash
@@ -486,12 +490,13 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/vosk-model app/src/main/assets
           curl --fail --location --retry 3 --retry-delay 2 \
-            "https://alphacephei.com\
-vosk-model-small-pt-0.3.zip" \
+            https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip \
             --output /tmp/vosk-model/model.zip
           unzip -q /tmp/vosk-model/model.zip -d /tmp/vosk-model/unpacked
           mv /tmp/vosk-model/unpacked/vosk-model-small-pt-0.3 app/src/main/assets/model
-          test -f app/src/main/assets/model/conf/model.conf
+          test -f app/src/main/assets/model/final.mdl
+          # O Vosk no Android exige este arquivo para copiar o modelo
+          echo "solaris-pt-1" > app/src/main/assets/model/uuid
 
       - name: Compilar APK de depuração
         run: gradle --no-daemon --stacktrace assembleDebug
@@ -508,4 +513,3 @@ vosk-model-small-pt-0.3.zip" \
             Solaris-Ouvinte-fontes.zip
           if-no-files-found: error
           retention-days: 14
-
