@@ -478,4 +478,34 @@ jobs:
                   }
                   super.onDestroy()
               }
-     
+               EOF
+
+      - name: Baixar e incluir o modelo Vosk em português
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/vosk-model app/src/main/assets
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://alphacephei.com\
+vosk-model-small-pt-0.3.zip" \
+            --output /tmp/vosk-model/model.zip
+          unzip -q /tmp/vosk-model/model.zip -d /tmp/vosk-model/unpacked
+          mv /tmp/vosk-model/unpacked/vosk-model-small-pt-0.3 app/src/main/assets/model
+          test -f app/src/main/assets/model/conf/model.conf
+
+      - name: Compilar APK de depuração
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Compactar os arquivos-fonte gerados
+        run: zip -qr Solaris-Ouvinte-fontes.zip settings.gradle.kts build.gradle.kts gradle.properties app
+
+      - name: Disponibilizar APK e fontes para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Solaris-Ouvinte-APK-e-Fontes
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            Solaris-Ouvinte-fontes.zip
+          if-no-files-found: error
+          retention-days: 14
+
